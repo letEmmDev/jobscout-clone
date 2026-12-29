@@ -1,7 +1,7 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { getSetting } from "@/lib/db";
-import { PROVIDERS, isProviderId, type ProviderId, type ProviderKind } from "./providers";
+import { PROVIDERS, isProviderId, normalizeBaseURLInput, type ProviderId, type ProviderKind } from "./providers";
 
 /**
  * Configuration de la génération IA, relue à CHAQUE appel.
@@ -23,7 +23,8 @@ import { PROVIDERS, isProviderId, type ProviderId, type ProviderKind } from "./p
 
 /**
  * URL du proxy JobScout : AUCUNE par défaut. Le mode « Pack » n'existe que si
- * une URL est fournie par l'environnement (JOBSCOUT_PROXY_URL, build Pro).
+ * une URL est fournie par l'environnement (JOBSCOUT_PROXY_URL). La version publiée
+ * sur GitHub n'en configure aucune.
  */
 export const DEFAULT_PROXY_URL = "";
 
@@ -73,7 +74,7 @@ export function proxyBaseUrl(): string {
   return normalizeProxyUrl(fromEnv || DEFAULT_PROXY_URL);
 }
 
-/** Le mode « Pack JobScout » n'est proposé que si un proxy est configuré. */
+/** Le mode « relais » (pack) n'est proposé que si un proxy est configuré. */
 export function packAvailable(): boolean {
   return proxyBaseUrl().length > 0;
 }
@@ -133,7 +134,9 @@ export function providerBaseUrl(p: ProviderId): string {
   const preset = PROVIDERS[p];
   if (preset.editableBaseURL) {
     const stored = clean(getSetting(providerBaseUrlSetting(p)));
-    if (stored) return stored.replace(/\/+$/, "");
+    // Adresse enregistrée avant la 3.4.14 (ex. « http://127.0.0.1:11434 » sans /v1) :
+    // corrigée à la lecture, pour que Vérifier, l'affichage et la génération utilisent la même.
+    if (stored) return normalizeBaseURLInput(stored, p).replace(/\/+$/, "");
   }
   return preset.baseURL.replace(/\/+$/, "");
 }
@@ -175,7 +178,7 @@ export function getLlmConfig(): LlmConfig {
   }
 
   // Rétro-compat développement UNIQUEMENT : une ANTHROPIC_API_KEY d'environnement
-  // ne doit JAMAIS être consommée par l'exécutable vendu (la clé perso d'un
+  // ne doit JAMAIS être consommée par un build de production (la clé perso d'un
   // utilisateur serait utilisée sans son consentement).
   if (process.env.NODE_ENV !== "production") {
     const envKey = clean(process.env.ANTHROPIC_API_KEY);

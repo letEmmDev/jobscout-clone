@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
-import { PROVIDERS, PROVIDER_IDS, type ProviderId } from "@/lib/ai/providers";
+import { PROVIDERS, PROVIDER_IDS, noLocalModelMessage, type ProviderId } from "@/lib/ai/providers";
 
 type Quota = {
   points_remaining: number | null;
@@ -26,7 +26,7 @@ type LlmStatus = {
   source: "settings" | "env" | null;
   licenseHint: string | null;
   byokHint: string | null;
-  /** Mode « Pack » proposé seulement si un proxy est configuré (build Pro). */
+  /** Mode « Pack » proposé seulement si un relais est configuré (JOBSCOUT_PROXY_URL). */
   packAvailable: boolean;
   provider: ProviderId;
   providers: Record<ProviderId, ProviderState>;
@@ -124,7 +124,8 @@ export function AiSettings({
       if (action === "models") {
         const list = Array.isArray(data?.models) ? (data.models as string[]) : [];
         setModels(list);
-        setInfo(list.length ? `${list.length} modèle(s) disponible(s) chez ${preset.label}.` : `${preset.label} n'a renvoyé aucun modèle — saisissez son nom à la main.`);
+        if (!list.length && preset.local) setError(noLocalModelMessage(provider, writer, reviewer));
+        else setInfo(list.length ? `${list.length} modèle(s) disponible(s) chez ${preset.label}.` : `${preset.label} n'a renvoyé aucun modèle — saisissez son nom à la main.`);
         return;
       }
       if (action === "verify") {
@@ -150,7 +151,7 @@ export function AiSettings({
       } else {
         setLicenseKey("");
         setApiKey("");
-        setInfo(mode === "pack" ? "Pack JobScout activé ✓" : `${preset.label} activé ✓`);
+        setInfo(mode === "pack" ? "Relais activé ✓" : `${preset.label} activé ✓`);
       }
       await refresh();
     } catch (e) {
@@ -191,7 +192,7 @@ export function AiSettings({
       </div>
       <p className="text-small text-textSecondary mb-4">
         L'extraction de CV et la rédaction des documents utilisent un modèle d'IA :{" "}
-        {status?.packAvailable ? "le pack inclus avec votre licence JobScout, " : ""}votre propre clé chez le
+        {status?.packAvailable ? "le relais configuré pour ce poste, " : ""}votre propre clé chez le
         fournisseur de votre choix (facturée à l'usage par ce fournisseur) ou un modèle qui tourne sur votre machine
         (Ollama, LM Studio). À configurer dès l'import du CV.
       </p>
@@ -199,7 +200,7 @@ export function AiSettings({
       {status?.packAvailable && (
         <div className="flex flex-wrap gap-2 mb-4">
           <ModeChip active={mode === "pack"} onClick={() => { setMode("pack"); setError(null); setInfo(null); }}>
-            Pack JobScout (licence)
+            Relais (licence)
           </ModeChip>
           <ModeChip active={mode === "byok"} onClick={() => { setMode("byok"); setError(null); setInfo(null); }}>
             Ma propre clé / mon modèle
@@ -221,7 +222,7 @@ export function AiSettings({
             {status?.licenseHint ? (
               <>Clé de licence enregistrée : <code>{status.licenseHint}</code></>
             ) : (
-              <>Votre clé de licence vous a été envoyée à l'achat de JobScout.</>
+              <>Saisissez la clé de licence fournie avec ce relais.</>
             )}
           </p>
         </>
